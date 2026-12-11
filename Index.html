@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Yulduz tutish</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#10142b; font-family:sans-serif; color:#fff; }
+  canvas { display:block; touch-action:none; }
+  #menu { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:16px; text-align:center; background:rgba(16,20,43,.92); }
+  button { font-size:20px; padding:14px 36px; border:0; border-radius:12px; background:#2ea6ff; color:#fff; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="menu">
+  <h1 id="title">⭐ Yulduz tutish</h1>
+  <p id="info">Savatni barmoq bilan suring.<br>Yulduzlarni tuting, bombadan qoching!</p>
+  <button id="start">Boshlash</button>
+</div>
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) {
+  tg.ready();
+  tg.expand();
+  if (tg.isVersionAtLeast('7.7')) tg.disableVerticalSwipes();
+}
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const menu = document.getElementById('menu');
+
+let W, H, basketX, items, score, lives, best = 0, timer, last, running = false;
+try { best = Number(localStorage.getItem('best')) || 0; } catch (e) {}
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  basketX = Math.min(basketX ?? W / 2, W);
+}
+window.addEventListener('resize', resize);
+resize();
+
+function move(e) { basketX = Math.max(35, Math.min(W - 35, e.clientX)); }
+canvas.addEventListener('pointerdown', move);
+canvas.addEventListener('pointermove', move);
+
+function start() {
+  items = []; score = 0; lives = 3; timer = 0;
+  running = true;
+  menu.style.display = 'none';
+  last = performance.now();
+  requestAnimationFrame(loop);
+}
+document.getElementById('start').onclick = start;
+
+function loop(now) {
+  if (!running) return;
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+
+  timer -= dt;
+  if (timer <= 0) {
+    items.push({ x: 25 + Math.random() * (W - 50), y: -30, bomb: Math.random() < 0.25 });
+    timer = Math.max(0.35, 0.9 - score * 0.01);
+  }
+
+  const speed = 220 + score * 6;
+  const basketY = H - 70;
+  ctx.clearRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  items = items.filter(it => {
+    it.y += speed * dt;
+    if (Math.abs(it.y - basketY) < 30 && Math.abs(it.x - basketX) < 45) {
+      if (it.bomb) { lives--; buzz('error'); }
+      else { score++; buzz('success'); }
+      return false;
+    }
+    ctx.font = '36px sans-serif';
+    ctx.fillText(it.bomb ? '💣' : '⭐', it.x, it.y);
+    return it.y < H + 30;
+  });
+
+  ctx.font = '60px sans-serif';
+  ctx.fillText('🧺', basketX, basketY);
+
+  ctx.fillStyle = '#fff';
+  ctx.font = '20px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('Ball: ' + score, 16, 30);
+  ctx.textAlign = 'right';
+  ctx.fillText('❤️'.repeat(Math.max(lives, 0)), W - 16, 30);
+
+  if (lives <= 0) return gameOver();
+  requestAnimationFrame(loop);
+}
+
+function buzz(type) {
+  if (tg && tg.isVersionAtLeast('6.1')) tg.HapticFeedback.notificationOccurred(type);
+}
+
+function gameOver() {
+  running = false;
+  best = Math.max(best, score);
+  try { localStorage.setItem('best', best); } catch (e) {}
+  document.getElementById('title').textContent = "O'yin tugadi";
+  document.getElementById('info').textContent = 'Ball: ' + score + ' | Rekord: ' + best;
+  document.getElementById('start').textContent = 'Qayta o\'ynash';
+  menu.style.display = 'flex';
+}
+</script>
+</body>
+</html>
